@@ -84,6 +84,7 @@ decl_test!(rst_timing, "acceptance/rst_timing.gb");
 // acceptance/bits/
 decl_test!(bits_mem_oam, "acceptance/bits/mem_oam.gb");
 decl_test!(bits_reg_f, "acceptance/bits/reg_f.gb");
+decl_test!(bits_unused_hwio_GS, "acceptance/bits/unused_hwio-GS.gb");
 
 // acceptance/instr/
 decl_test!(instr_daa, "acceptance/instr/daa.gb");
@@ -95,7 +96,7 @@ decl_test!(interrupts_ie_push, "acceptance/interrupts/ie_push.gb");
 decl_test!(oam_dma_basic, "acceptance/oam_dma/basic.gb");
 decl_test!(oam_dma_reg_read, "acceptance/oam_dma/reg_read.gb");
 
-// acceptance/ppu/ (DMG-compatible only, excluding -GS suffix)
+// acceptance/ppu/
 decl_test!(ppu_intr_2_0_timing, "acceptance/ppu/intr_2_0_timing.gb");
 decl_test!(
     ppu_intr_2_mode0_timing,
@@ -115,6 +116,22 @@ decl_test!(
 );
 decl_test!(ppu_stat_irq_blocking, "acceptance/ppu/stat_irq_blocking.gb");
 decl_test!(ppu_stat_lyc_onoff, "acceptance/ppu/stat_lyc_onoff.gb");
+
+// acceptance/ppu/ (-GS suffix tests for Game Boy Sharp)
+decl_test!(
+    ppu_hblank_ly_scx_timing_GS,
+    "acceptance/ppu/hblank_ly_scx_timing-GS.gb"
+);
+decl_test!(ppu_intr_1_2_timing_GS, "acceptance/ppu/intr_1_2_timing-GS.gb");
+decl_test!(ppu_lcdon_timing_GS, "acceptance/ppu/lcdon_timing-GS.gb");
+decl_test!(
+    ppu_lcdon_write_timing_GS,
+    "acceptance/ppu/lcdon_write_timing-GS.gb"
+);
+decl_test!(
+    ppu_vblank_stat_intr_GS,
+    "acceptance/ppu/vblank_stat_intr-GS.gb"
+);
 
 // acceptance/timer/
 decl_test!(timer_div_write, "acceptance/timer/div_write.gb");
