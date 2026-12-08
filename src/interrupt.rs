@@ -1,7 +1,12 @@
-use std::ops::{Deref, DerefMut};
+use std::{
+    fmt::Display,
+    ops::{Deref, DerefMut},
+};
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct InterruptFlags(u8);
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Interrupts {
     pub enable: u8,
     pub flags: InterruptFlags,
@@ -36,6 +41,16 @@ impl InterruptFlags {
     pub const SERIAL:  u8 = 1 << 3;
     pub const JOYPAD:  u8 = 1 << 4;
     pub const BITMASK: u8 = Self::VBLANK | Self::LCD | Self::TIMER | Self::SERIAL | Self::JOYPAD;
+}
+
+impl Display for Interrupts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "INT: {:04X}",
+            u16::from_be_bytes([self.enable, *self.flags])
+        )
+    }
 }
 
 impl Deref for InterruptFlags {

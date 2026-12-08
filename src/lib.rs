@@ -10,6 +10,7 @@ mod joypad;
 mod mmu;
 mod ppu;
 mod registers;
+mod stacktrace;
 mod timer;
 
 pub mod serial;
@@ -26,6 +27,7 @@ use joypad::{Joypad, JoypadKey};
 use mmu::*;
 use ppu::*;
 use serial::*;
+use stacktrace::*;
 use timer::Timer;
 
 use minifb::{Key, Window, WindowOptions};

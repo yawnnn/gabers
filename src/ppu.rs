@@ -1,3 +1,4 @@
+use std::fmt::{self, Display};
 use std::ops::{Deref, DerefMut};
 
 use crate::common::*;
@@ -225,6 +226,27 @@ pub struct Ppu {
     window_y: u8,                      // WY
     bg_palette: Palette,               // BGP
     obj_palettes: [Palette; 2],        // OBP0, OBP1
+}
+
+impl Display for Ppu {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "mode: {}, LCDC: {}, STAT: {}, LY: {}, LYC: {}, SCX: {}, SCY: {}, WX: {}, WY: {}, BGP: {}, OBP0: {}, OBP1: {}",
+            self.mode as u8,
+            *self.lcdc,
+            self.stat.val,
+            self.current_y,
+            self.y_cmp,
+            self.scroll_x,
+            self.scroll_y,
+            self.window_x,
+            self.window_y,
+            *self.bg_palette,
+            *self.obj_palettes[0],
+            *self.obj_palettes[1]
+        )
+    }
 }
 
 impl Ppu {

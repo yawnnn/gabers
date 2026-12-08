@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 #[derive(Debug, Clone, Copy)]
 pub enum Reg8 {
     A,
@@ -116,7 +118,7 @@ impl Registers {
             Reg8::C => self.c = byte,
             Reg8::D => self.d = byte,
             Reg8::E => self.e = byte,
-            Reg8::F => self.f = byte,
+            Reg8::F => self.f = byte & 0xF0,
             Reg8::H => self.h = byte,
             Reg8::L => self.l = byte,
         };
@@ -146,5 +148,47 @@ impl Registers {
         } else {
             self.f &= !(flag as u8);
         }
+    }
+
+    pub fn str_r16s(&self) -> String {
+        format!(
+            "AF: {:04X}, BC: {:04X}, DE: {:04X}, HL: {:04X}",
+            self.read16(Reg16::AF),
+            self.read16(Reg16::BC),
+            self.read16(Reg16::DE),
+            self.read16(Reg16::HL)
+        )
+    }
+
+    pub fn str_pc(&self) -> String {
+        format!("PC: {:04X}", self.pc)
+    }
+
+    pub fn str_sp(&self) -> String {
+        format!("SP: {:04X}", self.sp)
+    }
+
+    #[allow(unused)]
+    pub fn eq_r16s(&self, other: &Registers) -> bool {
+        self.a == other.a
+            && self.b == other.b
+            && self.c == other.c
+            && self.d == other.d
+            && self.e == other.e
+            && self.f == other.f
+            && self.h == other.h
+            && self.l == other.l
+    }
+}
+
+impl Display for Registers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}, {}, {}",
+            self.str_pc(),
+            self.str_sp(),
+            self.str_r16s()
+        )
     }
 }

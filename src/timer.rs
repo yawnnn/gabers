@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use crate::{
     SYSTEM_CLOCK, TCycle,
     interrupt::{InterruptFlags, Interrupts},
@@ -6,12 +7,30 @@ use crate::{
 const DIV_CLOCK: usize = 16_384;
 const SYSTEM_DIV_RATIO: usize = SYSTEM_CLOCK / DIV_CLOCK;
 
+#[derive(Debug, Default, Clone, Copy)]
 pub struct Timer {
     div: u16,       // DIV: Divide register
     tima: u8,       // TIMA: Timer counter
     tma: u8,        // TMA: Timer modulo
     tac: u8,        // TAC: Timer control
     line_low: bool, // current status
+}
+
+impl Display for Timer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "DIV: {:04X}, TAC: {:02X}, TIMA: {:02X}, TMA: {:02X}",
+            self.div, self.tac, self.tima, self.tma
+        )
+    }
+}
+
+impl PartialEq for Timer {
+    fn eq(&self, other: &Self) -> bool {
+        // self.div == other.div
+        self.tima == other.tima && self.tma == other.tma && self.tac == other.tac
+    }
 }
 
 impl Timer {
