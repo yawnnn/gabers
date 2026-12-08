@@ -53,8 +53,12 @@ impl Interrupts {
         }
     }
 
-    pub fn enabled(&self) -> u8 {
+    fn raised(&self) -> u8 {
         self.enable & *self.flags & InterruptFlags::BITMASK
+    }
+
+    pub fn has_interrupts(&self) -> bool {
+        self.raised() != 0
     }
 
     pub fn raise(&mut self, flag: u8) {
@@ -63,5 +67,19 @@ impl Interrupts {
 
     pub fn lower(&mut self, flag: u8) {
         *self.flags &= !flag;
+    }
+
+    pub fn consume(&mut self) -> u16 {
+        let raised = self.raised();
+        let interrupt = 1 << raised.trailing_zeros() as u8; // lowest bit has priority
+        self.lower(interrupt);
+        match interrupt {
+            InterruptFlags::VBLANK => 0x40,
+            InterruptFlags::LCD => 0x48,
+            InterruptFlags::TIMER => 0x50,
+            InterruptFlags::SERIAL => 0x58,
+            InterruptFlags::JOYPAD => 0x60,
+            _ => unreachable!(),
+        }
     }
 }

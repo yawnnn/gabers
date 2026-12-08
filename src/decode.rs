@@ -2,49 +2,8 @@ use crate::cpu::*;
 use crate::registers::{Reg8::*, Reg16::*, SP};
 use crate::*;
 
-//  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
-const OP_CYCLES: [MCycle; 256] = [
-    1, 3, 2, 2, 1, 1, 2, 1, 5, 2, 2, 2, 1, 1, 2, 1, // 0
-    1, 3, 2, 2, 1, 1, 2, 1, 3, 2, 2, 2, 1, 1, 2, 1, // 1
-    2, 3, 2, 2, 1, 1, 2, 1, 2, 2, 2, 2, 1, 1, 2, 1, // 2
-    2, 3, 2, 2, 3, 3, 3, 1, 2, 2, 2, 2, 1, 1, 2, 1, // 3
-    1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 4
-    1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 5
-    1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 6
-    2, 2, 2, 2, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1, // 7
-    1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 8
-    1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 9
-    1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // a
-    1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // b
-    2, 3, 3, 4, 3, 4, 2, 4, 2, 4, 3, 0, 3, 6, 2, 4, // c
-    2, 3, 3, 0, 3, 4, 2, 4, 2, 4, 3, 0, 3, 0, 2, 4, // d
-    3, 3, 2, 0, 0, 4, 2, 4, 4, 1, 4, 0, 0, 0, 2, 4, // e
-    3, 3, 2, 1, 0, 4, 2, 4, 3, 2, 4, 1, 0, 0, 2, 4, // f
-];
-
-//  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
-const CB_CYCLES: [MCycle; 256] = [
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 0
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 1
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 2
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 3
-    2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 4
-    2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 5
-    2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 6
-    2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 7
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 8
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 9
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // a
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // b
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // c
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // d
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // e
-    2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // f
-];
-
 impl Cpu {
-    pub fn decode_exec(&mut self, pe: &mut Peripherals, opcode: u8) -> MCycle {
-        let mut extra = 0;
+    pub fn decode_exec(&mut self, pe: &mut Peripherals, opcode: u8) {
         match opcode {
             // --- 8-bit operations
             // 8-bit loads
@@ -228,7 +187,7 @@ impl Cpu {
             0x1F => self.rra(pe),
             // --- Control
             0xC3 => self.jump16(pe, Imm16),
-            0xE9 => self.jump16(pe, HL),
+            0xE9 => self.jump16_hl(pe),
             0x18 => self.jumpr8(pe),
             0xCD => self.call16(pe),
             0xC9 => self.ret(pe),
@@ -242,22 +201,22 @@ impl Cpu {
             0xF7 => self.rst(pe, 0x30),
             0xFF => self.rst(pe, 0x38),
             // --- Conditional jumps/calls/returns
-            0xC2 => self.jump16_cc(pe, Condition::NoZF, &mut extra),
-            0xCA => self.jump16_cc(pe, Condition::ZF, &mut extra),
-            0xD2 => self.jump16_cc(pe, Condition::NoCF, &mut extra),
-            0xDA => self.jump16_cc(pe, Condition::CF, &mut extra),
-            0x20 => self.jumpr8_cc(pe, Condition::NoZF, &mut extra),
-            0x28 => self.jumpr8_cc(pe, Condition::ZF, &mut extra),
-            0x30 => self.jumpr8_cc(pe, Condition::NoCF, &mut extra),
-            0x38 => self.jumpr8_cc(pe, Condition::CF, &mut extra),
-            0xC4 => self.call16_cc(pe, Condition::NoZF, &mut extra),
-            0xCC => self.call16_cc(pe, Condition::ZF, &mut extra),
-            0xD4 => self.call16_cc(pe, Condition::NoCF, &mut extra),
-            0xDC => self.call16_cc(pe, Condition::CF, &mut extra),
-            0xC0 => self.ret_cc(pe, Condition::NoZF, &mut extra),
-            0xC8 => self.ret_cc(pe, Condition::ZF, &mut extra),
-            0xD0 => self.ret_cc(pe, Condition::NoCF, &mut extra),
-            0xD8 => self.ret_cc(pe, Condition::CF, &mut extra),
+            0xC2 => self.jump16_cc(pe, Condition::NoZF),
+            0xCA => self.jump16_cc(pe, Condition::ZF),
+            0xD2 => self.jump16_cc(pe, Condition::NoCF),
+            0xDA => self.jump16_cc(pe, Condition::CF),
+            0x20 => self.jumpr8_cc(pe, Condition::NoZF),
+            0x28 => self.jumpr8_cc(pe, Condition::ZF),
+            0x30 => self.jumpr8_cc(pe, Condition::NoCF),
+            0x38 => self.jumpr8_cc(pe, Condition::CF),
+            0xC4 => self.call16_cc(pe, Condition::NoZF),
+            0xCC => self.call16_cc(pe, Condition::ZF),
+            0xD4 => self.call16_cc(pe, Condition::NoCF),
+            0xDC => self.call16_cc(pe, Condition::CF),
+            0xC0 => self.ret_cc(pe, Condition::NoZF),
+            0xC8 => self.ret_cc(pe, Condition::ZF),
+            0xD0 => self.ret_cc(pe, Condition::NoCF),
+            0xD8 => self.ret_cc(pe, Condition::CF),
             // --- Miscellaneous
             0x76 => self.halt(pe),
             0x10 => self.stop(pe),
@@ -275,7 +234,7 @@ impl Cpu {
             0x21 => self.load16(pe, HL, Imm16),
             0x31 => self.load16(pe, SP, Imm16),
             0x08 => self.load16_imm_sp(pe),
-            0xF9 => self.load16(pe, SP, HL),
+            0xF9 => self.load16_sp_hl(pe),
             0xF8 => self.load16_hl_sp_e8(pe),
             0xC5 => self.push16(pe, BC),
             0xD5 => self.push16(pe, DE),
@@ -300,18 +259,17 @@ impl Cpu {
             0x2B => self.dec16(pe, HL),
             0x3B => self.dec16(pe, SP),
             0xCB => {
-                let opcode_cb = self.fetch8(pe);
-                return self.decode_exec_cb(pe, opcode_cb);
+                let opcode = self.fetch8(pe);
+                self.decode_exec_cb(pe, opcode)
             }
-            0xD3 | 0xdb | 0xdd | 0xe3 | 0xe4 | 0xeb | 0xec | 0xed | 0xf4 | 0xfc | 0xfd => {
+            0xD3 | 0xDB | 0xDD | 0xE3 | 0xE4 | 0xEB | 0xEC | 0xED | 0xF4 | 0xFC | 0xFD => {
                 panic!("Unexpected instruction");
             }
         }
-        OP_CYCLES[opcode as usize] + extra
     }
 
-    fn decode_exec_cb(&mut self, pe: &mut Peripherals, opcode_cb: u8) -> MCycle {
-        match opcode_cb {
+    fn decode_exec_cb(&mut self, pe: &mut Peripherals, opcode: u8) {
+        match opcode {
             // --- 8-bit operations
             // 8-bit arithmetic
             0x07 => self.rlc8(pe, A),
@@ -571,6 +529,105 @@ impl Cpu {
             0xB6 => self.res8(pe, 6, Addr::HL),
             0xBE => self.res8(pe, 7, Addr::HL),
         }
-        CB_CYCLES[opcode_cb as usize]
     }
 }
+
+// #[cfg(test)]
+// mod tests {
+//     use super::*;
+
+//     //  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+//     const OP_CYCLES: [MCycle; 256] = [
+//         1, 3, 2, 2, 1, 1, 2, 1, 5, 2, 2, 2, 1, 1, 2, 1, // 0
+//         1, 3, 2, 2, 1, 1, 2, 1, 3, 2, 2, 2, 1, 1, 2, 1, // 1
+//         2, 3, 2, 2, 1, 1, 2, 1, 2, 2, 2, 2, 1, 1, 2, 1, // 2
+//         2, 3, 2, 2, 3, 3, 3, 1, 2, 2, 2, 2, 1, 1, 2, 1, // 3
+//         1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 4
+//         1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 5
+//         1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 6
+//         2, 2, 2, 2, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1, // 7
+//         1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 8
+//         1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // 9
+//         1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // a
+//         1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, // b
+//         2, 3, 3, 4, 3, 4, 2, 4, 2, 4, 3, 0, 3, 6, 2, 4, // c
+//         2, 3, 3, 0, 3, 4, 2, 4, 2, 4, 3, 0, 3, 0, 2, 4, // d
+//         3, 3, 2, 0, 0, 4, 2, 4, 4, 1, 4, 0, 0, 0, 2, 4, // e
+//         3, 3, 2, 1, 0, 4, 2, 4, 3, 2, 4, 1, 0, 0, 2, 4, // f
+//     ];
+
+//     //  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+//     const CB_CYCLES: [MCycle; 256] = [
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 0
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 1
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 2
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 3
+//         2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 4
+//         2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 5
+//         2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 6
+//         2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 2, // 7
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 8
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // 9
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // a
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // b
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // c
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // d
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // e
+//         2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, // f
+//     ];
+
+//     pub fn empty_peripherals_and_cpu() -> (Peripherals, Cpu) {
+//         let rom_path = "/home/yawn/code/gabers/mooneye-test-suite/build/acceptance/add_sp_e_timing.gb";
+//         new_peripherals_and_cpu(rom_path, None, Rc::new(RefCell::new(NoSerialCableIo)), true)
+//     }
+
+//     #[test]
+//     fn test_decode() {
+//         let (mut pe, mut cpu) = empty_peripherals_and_cpu();
+//         let cc_1 = [0xC2, 0xCA, 0xD2, 0xDA, 0x20, 0x28, 0x30, 0x38];
+//         let cc_3 = [0xC4, 0xCC, 0xD4, 0xDC, 0xC0, 0xC8, 0xD0, 0xD8];
+//         let zeros = [
+//             0xD3, 0xDB, 0xDD, 0xE3, 0xE4, 0xEB, 0xEC, 0xED, 0xF4, 0xFC, 0xFD, 0xCB,
+//         ];
+//         for (opcode, cycles) in OP_CYCLES.into_iter().enumerate() {
+//             if zeros.contains(&opcode) {
+//                 continue;
+//             }
+//             let mut reps = 1;
+//             let mut delta = [0, 0];
+//             if cc_1.contains(&opcode) {
+//                 reps = 2;
+//                 delta[1] = 1;
+//             } else if cc_3.contains(&opcode) {
+//                 reps = 2;
+//                 delta[1] = 3;
+//             }
+//             for dt in delta.into_iter().take(reps) {
+//                 cpu.regs.pc = *wram_range!().start() as u16;
+//                 pe.wram.write8(cpu.regs.pc, opcode as u8);
+//                 cpu.check_condition_result = Some(dt != 0);
+//                 pe.steps_count = 0;
+//                 cpu.fetch_exec(&mut pe);
+//                 assert_eq!(
+//                     pe.steps_count,
+//                     cycles as usize + dt,
+//                     "opcode: 0x{opcode:02X} -> {}",
+//                     get_src_decode(opcode as u8, false).unwrap()
+//                 );
+//             }
+//         }
+//         for (opcode, cycles) in CB_CYCLES.into_iter().enumerate() {
+//             cpu.regs.pc = *wram_range!().start() as u16;
+//             pe.wram.write8(cpu.regs.pc, 0xCB);
+//             pe.wram.write8(cpu.regs.pc + 1, opcode as u8);
+//             pe.steps_count = 0;
+//             cpu.fetch_exec(&mut pe);
+//             assert_eq!(
+//                 pe.steps_count,
+//                 cycles as usize,
+//                 "opcode: 0xCB 0x{opcode:02X} -> {}",
+//                 get_src_decode(opcode as u8, true).unwrap()
+//             );
+//         }
+//     }
+// }

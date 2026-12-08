@@ -48,13 +48,6 @@ macro_rules! oam_range {
     };
 }
 pub(crate) use oam_range;
-/// High RAM (HRAM)
-macro_rules! hram_range {
-    () => {
-        0xFF80..=0xFFFE
-    };
-}
-pub(crate) use hram_range;
 /// Joypad input
 macro_rules! joypad_addr {
     () => {
@@ -115,6 +108,13 @@ macro_rules! unmap_bootrom_addr {
         0xFF50
     };
 }
+/// High RAM (HRAM)
+macro_rules! hram_range {
+    () => {
+        0xFF80..=0xFFFE
+    };
+}
+pub(crate) use hram_range;
 /// Interrupt Enable register (IE)
 macro_rules! ie_addr {
     () => {
@@ -148,7 +148,8 @@ impl Peripherals {
         }
     }
 
-    pub fn read8(&self, addr: u16) -> u8 {
+    pub fn read8(&mut self, addr: u16) -> u8 {
+        self.tick();
         if self.dma_transfer.in_progress && !hram_range!().contains(&addr) {
             return 0xFF;
         }
@@ -166,7 +167,7 @@ impl Peripherals {
             oam_range!() => self.ppu.write8(addr, val),
             joypad_addr!() => self.joypad.write8(val),
             serial_range!() => self.serial.write8(addr, val),
-            timer_range!() => self.timer.write8(&mut self.inter, addr, val),
+            timer_range!() => self.timer.write8(addr, val),
             if_addr!() => *self.inter.flags = val,
             audio_range!() => (), // TODO
             lcd_range!() => self.ppu.write8(addr, val),
@@ -181,13 +182,14 @@ impl Peripherals {
     }
 
     pub fn write8(&mut self, addr: u16, val: u8) {
+        self.tick();
         if self.dma_transfer.in_progress && !hram_range!().contains(&addr) {
             return;
         }
         self.write8_unchecked(addr, val);
     }
 
-    pub fn read16(&self, addr: u16) -> u16 {
+    pub fn read16(&mut self, addr: u16) -> u16 {
         let lo = self.read8(addr);
         let hi = self.read8(addr.wrapping_add(1));
         u16::from_le_bytes([lo, hi])

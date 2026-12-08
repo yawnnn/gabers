@@ -466,13 +466,13 @@ impl Ppu {
         self.check_stat(inter);
     }
 
-    pub fn render(&mut self, inter: &mut Interrupts, cycles: TCycle) {
+    pub fn tick(&mut self, inter: &mut Interrupts) {
         if !self.lcdc.get(LcdControl::LCD_ENABLE) {
             return;
         }
 
-        let scanline_dots = (self.dots_count % Mode::SCANLINE_END) + cycles;
-        self.dots_count += cycles;
+        let scanline_dots = (self.dots_count % Mode::SCANLINE_END) + 1;
+        self.dots_count += 1;
 
         match self.mode {
             Mode::OamScan => {

@@ -79,17 +79,17 @@ impl DmaTransfer {
         self.in_progress.then_some(self.start)
     }
 
-    fn tick(&mut self, pe: &mut Peripherals, cycles: MCycle) {
+    fn tick(&mut self, pe: &mut Peripherals) {
+        if !self.in_progress {
+            return;
+        }
         let src_start = (self.start as u16) << 8;
         let oam_start = oam_range!().start();
-        let mut it = 0..cycles;
-        while it.next().is_some() && self.in_progress {
-            let val = pe.read8_unchecked(src_start + self.progress);
-            pe.write8_unchecked(oam_start + self.progress, val);
-            self.progress += 1;
-            if self.progress >= oam_range!().span() as u16 {
-                self.stop();
-            }
+        let val = pe.read8_unchecked(src_start + self.progress);
+        pe.write8_unchecked(oam_start + self.progress, val);
+        self.progress += 1;
+        if self.progress >= oam_range!().span() as u16 {
+            self.stop();
         }
     }
 }
@@ -202,6 +202,7 @@ pub struct Peripherals {
     pub wram: Wram,
     pub hram: Box<[u8; hram_range!().span()]>,
     pub on_breakpoint: Option<Box<dyn FnOnce()>>,
+    pub ticks_count: usize,    
     dma_transfer: DmaTransfer,
 }
 
@@ -244,6 +245,7 @@ fn new_peripherals_and_cpu(
         hram: boxed_1d(),
         dma_transfer: DmaTransfer::default(),
         on_breakpoint: None,
+        ticks_count: 0,
     };
     let cpu = Cpu::new(has_bootrom, pe.cartridge.checksum);
 
@@ -288,14 +290,9 @@ impl Gameboy {
 
     pub fn step(&mut self) -> TCycle {
         let pe = &mut self.pe;
-        let mcycles = self.cpu.step(pe);
-        let tcycles = mcycles.to_tcycle();
-        pe.timer.tick(&mut pe.inter, tcycles);
-        pe.serial.tick(&mut pe.inter, tcycles);
-        pe.dma_transfer_tick(mcycles);
-        pe.ppu.render(&mut pe.inter, tcycles);
-
-        tcycles
+        let prev_count = pe.ticks_count;
+        self.cpu.step(pe);
+        (pe.ticks_count - prev_count) as TCycle
     }
 
     pub fn game_loop(&mut self) {
@@ -313,9 +310,17 @@ impl Gameboy {
 }
 
 impl Peripherals {
-    fn dma_transfer_tick(&mut self, cycles: MCycle) {
+    fn dma_transfer_tick(&mut self) {
         let mut dma_transfer = self.dma_transfer;
-        dma_transfer.tick(self, cycles);
+        dma_transfer.tick(self);
         self.dma_transfer = dma_transfer;
+    }
+
+    fn tick(&mut self) {
+        self.ticks_count += 1;
+        self.dma_transfer_tick();
+        self.ppu.tick(&mut self.inter);
+        self.timer.tick(&mut self.inter);
+        self.serial.tick(&mut self.inter);
     }
 }

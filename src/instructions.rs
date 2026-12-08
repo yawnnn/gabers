@@ -33,7 +33,6 @@ impl Cpu {
 
     // LD r16, n16
     // LD SP, n16
-    // LD SP, HL
     // Z N H C
     // - - - -
     pub fn load16<I, O>(&mut self, pe: &mut Peripherals, dst: O, src: I)
@@ -42,6 +41,14 @@ impl Cpu {
     {
         let value = self.read16(pe, src);
         self.write16(pe, dst, value);
+    }
+
+    // LD SP, HL
+    // Z N H C
+    // - - - -
+    pub fn load16_sp_hl(&mut self, pe: &mut Peripherals) {
+        self.regs.sp = self.get_reg16(Reg16::HL);
+        pe.tick();
     }
 
     // LD B, B
@@ -65,8 +72,7 @@ impl Cpu {
     // - - - -
     pub fn load16_imm_sp(&mut self, pe: &mut Peripherals) {
         let addr = self.fetch16(pe);
-        let value = self.read16(pe, SP);
-        let [lo, hi] = u16::to_le_bytes(value);
+        let [lo, hi] = u16::to_le_bytes(self.regs.sp);
         pe.write8(addr, lo);
         pe.write8(addr.wrapping_add(1), hi);
     }
@@ -75,21 +81,23 @@ impl Cpu {
     // Z N H C
     // 0 0 * *
     pub fn load16_hl_sp_e8(&mut self, pe: &mut Peripherals) {
-        let sp = self.read16(pe, SP);
+        let sp = self.regs.sp;
         let offset = self.fetch8(pe);
         let res = sp.wrapping_add(offset as i8 as i16 as u16);
         let sp8 = (sp & 0xFF) as u8;
         let (_, carry) = sp8.overflowing_add(offset);
         let (_, half_carry) = sp8.half_carrying_add(offset, false);
-        self.write16(pe, Reg16::HL, res);
+        self.set_reg16(Reg16::HL, res);
 
         self.set_flag(Flag::Z, false);
         self.set_flag(Flag::N, false);
         self.set_flag(Flag::H, half_carry);
         self.set_flag(Flag::C, carry);
+
+        pe.tick();
     }
 
-    // LDH A, [n16]
+    // LDH A, [n8]
     // LDH A, [C]
     // Z N H C
     // - - - -
@@ -102,7 +110,7 @@ impl Cpu {
         self.write8(pe, Reg8::A, value);
     }
 
-    // LDH [n16], A
+    // LDH [n8], A
     // LDH [C], A
     // Z N H C
     // - - - -
@@ -165,24 +173,29 @@ impl Cpu {
         self.set_flag(Flag::N, false);
         self.set_flag(Flag::H, half_carry);
         self.set_flag(Flag::C, carry);
+
+        pe.tick();
     }
 
     // ADD SP, e8
     // Z N H C
     // 0 0 * *
     pub fn add16_sp_e(&mut self, pe: &mut Peripherals) {
-        let sp = self.read16(pe, SP);
+        let sp = self.regs.sp;
         let offset = self.fetch8(pe);
         let res = sp.wrapping_add(offset as i8 as i16 as u16);
         let sp8 = (sp & 0xFF) as u8;
         let (_, carry) = sp8.overflowing_add(offset);
         let (_, half_carry) = sp8.half_carrying_add(offset, false);
-        self.write16(pe, SP, res);
+        self.regs.sp = res;
 
         self.set_flag(Flag::Z, false);
         self.set_flag(Flag::N, false);
         self.set_flag(Flag::H, half_carry);
         self.set_flag(Flag::C, carry);
+
+        pe.tick();
+        pe.tick();
     }
 
     // CP A, r8
@@ -219,26 +232,27 @@ impl Cpu {
     // DEC SP
     // Z N H C
     // - - - -
-    pub fn dec16<Io: Copy>(&mut self, pe: &mut Peripherals, dst: Io)
+    pub fn dec16<Io: Copy>(&mut self, pe: &mut Peripherals, io: Io)
     where
         Self: Io16<Io>,
     {
-        let value = self.read16(pe, dst);
+        let value = self.read16(pe, io);
         let res = value.wrapping_sub(1);
-        self.write16(pe, dst, res);
+        self.write16(pe, io, res);
+        pe.tick();
     }
 
     // INC r8
     // INC [HL]
     // Z N H C
     // * 0 * -
-    pub fn inc8<Io: Copy>(&mut self, pe: &mut Peripherals, dst: Io)
+    pub fn inc8<Io: Copy>(&mut self, pe: &mut Peripherals, io: Io)
     where
         Self: Io8<Io>,
     {
-        let value = self.read8(pe, dst);
+        let value = self.read8(pe, io);
         let (res, half_carry) = value.half_carrying_add(1, false);
-        self.write8(pe, dst, res);
+        self.write8(pe, io, res);
 
         self.set_flag(Flag::Z, res == 0);
         self.set_flag(Flag::N, false);
@@ -249,13 +263,14 @@ impl Cpu {
     // INC SP
     // Z N H C
     // - - - -
-    pub fn inc16<Io: Copy>(&mut self, pe: &mut Peripherals, dst: Io)
+    pub fn inc16<Io: Copy>(&mut self, pe: &mut Peripherals, io: Io)
     where
         Self: Io16<Io>,
     {
-        let value = self.read16(pe, dst);
+        let value = self.read16(pe, io);
         let res = value.wrapping_add(1);
-        self.write16(pe, dst, res);
+        self.write16(pe, io, res);
+        pe.tick();
     }
 
     // SBC A, r8
@@ -618,15 +633,13 @@ impl Cpu {
     // CALL cond, nn
     // Z N H C
     // - - - -
-    pub fn call16_cc(&mut self, pe: &mut Peripherals, cond: Condition, extra: &mut MCycle) {
+    pub fn call16_cc(&mut self, pe: &mut Peripherals, cond: Condition) {
         let addr = self.fetch16(pe);
         if self.check_condition(cond) {
             self.call(pe, addr);
-            *extra = 3;
         }
     }
 
-    // JP HL
     // JP n16
     // Z N H C
     // - - - -
@@ -635,17 +648,24 @@ impl Cpu {
         Self: In16<I>,
     {
         let addr = self.read16(pe, src);
-        self.jump_abs(addr);
+        self.jump_abs(pe, addr);
+    }
+
+    // JP HL
+    // Z N H C
+    // - - - -
+    pub fn jump16_hl(&mut self, _pe: &mut Peripherals)
+    {
+        self.regs.pc = self.get_reg16(Reg16::HL);
     }
 
     // JP cond, n16
     // Z N H C
     // - - - -
-    pub fn jump16_cc(&mut self, pe: &mut Peripherals, cond: Condition, extra: &mut MCycle) {
+    pub fn jump16_cc(&mut self, pe: &mut Peripherals, cond: Condition) {
         let addr = self.fetch16(pe);
         if self.check_condition(cond) {
-            self.jump_abs(addr);
-            *extra = 1;
+            self.jump_abs(pe, addr);
         }
     }
 
@@ -654,27 +674,26 @@ impl Cpu {
     // - - - -
     pub fn jumpr8(&mut self, pe: &mut Peripherals) {
         let offset = self.fetch8(pe) as i8;
-        self.jump_rel(offset);
+        self.jump_rel(pe, offset);
     }
 
     // JR cond, e
     // Z N H C
     // - - - -
-    pub fn jumpr8_cc(&mut self, pe: &mut Peripherals, cond: Condition, extra: &mut MCycle) {
+    pub fn jumpr8_cc(&mut self, pe: &mut Peripherals, cond: Condition) {
         let offset = self.fetch8(pe) as i8;
         if self.check_condition(cond) {
-            self.jump_rel(offset);
-            *extra = 1;
+            self.jump_rel(pe, offset);
         }
     }
 
     // RET cond
     // Z N H C
     // - - - -
-    pub fn ret_cc(&mut self, pe: &mut Peripherals, cond: Condition, extra: &mut MCycle) {
+    pub fn ret_cc(&mut self, pe: &mut Peripherals, cond: Condition) {
+        pe.tick();
         if self.check_condition(cond) {
             self.ret(pe);
-            *extra = 3;
         }
     }
 
@@ -683,7 +702,7 @@ impl Cpu {
     // - - - -
     pub fn ret(&mut self, pe: &mut Peripherals) {
         let addr = self.stack_pop(pe);
-        self.jump_abs(addr);
+        self.jump_abs(pe, addr);
     }
 
     // RETI
@@ -774,7 +793,7 @@ impl Cpu {
 
     // HALT
     pub fn halt(&mut self, pe: &mut Peripherals) {
-        if !self.ime && pe.inter.enabled() != 0 {
+        if !self.ime && pe.inter.has_interrupts() {
             self.halt_bug = true;
         } else {
             self.low_power_mode = true;

@@ -32,7 +32,7 @@ impl DerefMut for SerialControl {
 const SERIAL_CLOCK: usize = 8192;
 // TODO: find out why mooneye-gb doesn't work with this, even though it's correct
 // NOTE: it works with 1/4 the ratio
-const MASTER_SERIAL_RATIO: usize = MASTER_CLOCK / SERIAL_CLOCK;
+const SYSTEM_SERIAL_RATIO: usize = SYSTEM_CLOCK / SERIAL_CLOCK;
 
 pub trait Rw: io::Read + io::Write {
     fn send(&mut self, bit: u8) {
@@ -79,7 +79,7 @@ pub type SerialIo = Rc<RefCell<dyn Rw>>;
 pub struct Serial {
     data: u8,               // SB: Serial transfer data
     control: SerialControl, // SC: Serial transfer control
-    progress: TCycle,
+    progress: MCycle,
     io: SerialIo,
 }
 
@@ -102,17 +102,17 @@ impl Serial {
         *self.control & SerialControl::IS_MASTER != 0
     }
 
-    fn bits_sent(&self) -> TCycle {
-        self.progress / MASTER_SERIAL_RATIO as TCycle
+    fn bits_sent(&self) -> MCycle {
+        self.progress / SYSTEM_SERIAL_RATIO as MCycle
     }
 
-    pub fn tick(&mut self, inter: &mut Interrupts, cycles: TCycle) {
+    pub fn tick(&mut self, inter: &mut Interrupts) {
         if !self.in_progress() {
             return;
         }
 
         let prev = self.bits_sent();
-        self.progress += cycles;
+        self.progress += 1;
         let mut io = self.io.borrow_mut();
 
         for _ in 0..(self.bits_sent() - prev) {

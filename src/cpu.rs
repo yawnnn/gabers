@@ -50,18 +50,14 @@ impl Cpu {
 
     pub fn fetch8(&mut self, pe: &mut Peripherals) -> u8 {
         let pc = self.regs.pc;
-        let byte = pe.read8(pc);
         self.regs.pc = pc.wrapping_add(1);
-
-        byte
+        pe.read8(pc)
     }
 
     pub fn fetch16(&mut self, pe: &mut Peripherals) -> u16 {
-        let pc = self.regs.pc;
-        let word = pe.read16(pc);
-        self.regs.pc = pc.wrapping_add(2);
-
-        word
+        let lo = self.fetch8(pe);
+        let hi = self.fetch8(pe);
+        u16::from_le_bytes([lo, hi])
     }
 
     pub fn get_reg8(&self, r8: Reg8) -> u8 {
@@ -107,43 +103,42 @@ impl Cpu {
         }
     }
 
-    fn handle_interrupts(&mut self, pe: &mut Peripherals) -> Option<MCycle> {
-        let bits = pe.inter.enabled();
-        let inter = (1 << bits.trailing_zeros()) as u8; // lowest bit has priority
-        if inter == 0 {
-            return None;
+    fn handle_interrupts(&mut self, pe: &mut Peripherals) -> bool {
+        if !self.ime || !pe.inter.has_interrupts() {
+            return false;
         }
-        self.low_power_mode = false; // interrupts wake from HALT regardless of IME
-        if !self.ime {
-            return None;
-        }
+
         self.ime = false;
-        pe.inter.lower(inter);
-        let addr = match inter {
-            0x01 => 0x40, // V-Blank
-            0x02 => 0x48, // LCD
-            0x04 => 0x50, // Timer
-            0x08 => 0x58, // Serial
-            0x10 => 0x60, // Joypad
-            _ => unreachable!(),
-        };
+        pe.tick(); // NOP
+        pe.tick(); // NOP
+        let addr = pe.inter.consume();
         self.call(pe, addr);
 
-        Some(5) // 2 cycles of NOP + 3 cycles for call
+        true
     }
 
-    pub fn step(&mut self, pe: &mut Peripherals) -> MCycle {
-        if let Some(cycles) = self.handle_interrupts(pe) {
-            return cycles;
-        }
+    pub fn step(&mut self, pe: &mut Peripherals) {
+        push_stack_state(self, pe);
 
         if self.low_power_mode {
-            return 1; // NOP
+            if pe.inter.has_interrupts() {
+                self.low_power_mode = false;
+            } else {
+                pe.tick();
+                return;
+            }
         }
 
-        push_stack_state(self, pe);
-        let opcode = self.fetch8(pe);
-        let cycles = self.decode_exec(pe, opcode);
+        // 1. fetch w/out incrementing pc
+        let opcode = pe.read8(self.regs.pc);
+        // 2. check interrupts and if necessary handle then and stop here
+        if self.handle_interrupts(pe) {
+            return;
+        }
+        // 3. otherwise increment pc and proceed
+        self.regs.pc = self.regs.pc.wrapping_add(1);
+
+        self.decode_exec(pe, opcode);
 
         if self.pending_enable_ime {
             self.pending_enable_ime = false;
@@ -154,8 +149,6 @@ impl Cpu {
             self.halt_bug = false;
             self.regs.pc = self.regs.pc.wrapping_sub(1);
         }
-
-        cycles
     }
 
     // Z N H C
@@ -268,14 +261,20 @@ impl Cpu {
     }
 
     pub fn stack_push(&mut self, pe: &mut Peripherals, value: u16) {
-        self.regs.sp = self.regs.sp.wrapping_sub(2);
-        pe.write16(self.regs.sp, value);
+        let [lo, hi] = u16::to_le_bytes(value);
+        pe.tick();
+        self.regs.sp = self.regs.sp.wrapping_sub(1);
+        pe.write8(self.regs.sp, hi);
+        self.regs.sp = self.regs.sp.wrapping_sub(1);
+        pe.write8(self.regs.sp, lo);
     }
 
     pub fn stack_pop(&mut self, pe: &mut Peripherals) -> u16 {
-        let res = pe.read16(self.regs.sp);
-        self.regs.sp = self.regs.sp.wrapping_add(2);
-        res
+        let lo = pe.read8(self.regs.sp);
+        self.regs.sp = self.regs.sp.wrapping_add(1);
+        let hi = pe.read8(self.regs.sp);
+        self.regs.sp = self.regs.sp.wrapping_add(1);
+        u16::from_le_bytes([lo, hi])
     }
 
     pub fn check_condition(&self, cond: Condition) -> bool {
@@ -287,17 +286,19 @@ impl Cpu {
         }
     }
 
-    pub fn jump_rel(&mut self, offset: i8) {
+    pub fn jump_rel(&mut self, pe: &mut Peripherals, offset: i8) {
         self.regs.pc = self.regs.pc.wrapping_add_signed(offset as i16);
+        pe.tick();
     }
 
-    pub fn jump_abs(&mut self, addr: u16) {
+    pub fn jump_abs(&mut self, pe: &mut Peripherals, addr: u16) {
         self.regs.pc = addr;
+        pe.tick();
     }
 
     pub fn call(&mut self, pe: &mut Peripherals, addr: u16) {
         self.stack_push(pe, self.regs.pc);
-        self.jump_abs(addr);
+        self.regs.pc = addr; // no step (jump_abs)
     }
 }
 

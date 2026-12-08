@@ -46,9 +46,9 @@ impl StackState {
             timer: pe.timer,
             inter: pe.inter,
             ime: cpu.ime,
-            fetch0: pe.read8(cpu.regs.pc),
-            fetch1: pe.read8(cpu.regs.pc.wrapping_add(1)),
-            fetch2: pe.read8(cpu.regs.pc.wrapping_add(2)),
+            fetch0: pe.read8_unchecked(cpu.regs.pc),
+            fetch1: pe.read8_unchecked(cpu.regs.pc.wrapping_add(1)),
+            fetch2: pe.read8_unchecked(cpu.regs.pc.wrapping_add(2)),
             repeats: 1,
             count,
         }
