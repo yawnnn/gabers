@@ -654,8 +654,7 @@ impl Cpu {
     // JP HL
     // Z N H C
     // - - - -
-    pub fn jump16_hl(&mut self, _pe: &mut Peripherals)
-    {
+    pub fn jump16_hl(&mut self, _pe: &mut Peripherals) {
         self.regs.pc = self.get_reg16(Reg16::HL);
     }
 

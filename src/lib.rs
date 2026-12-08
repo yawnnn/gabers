@@ -202,7 +202,7 @@ pub struct Peripherals {
     pub wram: Wram,
     pub hram: Box<[u8; hram_range!().span()]>,
     pub on_breakpoint: Option<Box<dyn FnOnce()>>,
-    pub ticks_count: usize,    
+    pub ticks_count: usize,
     dma_transfer: DmaTransfer,
 }
 

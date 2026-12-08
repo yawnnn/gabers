@@ -122,7 +122,10 @@ decl_test!(
     ppu_hblank_ly_scx_timing_GS,
     "acceptance/ppu/hblank_ly_scx_timing-GS.gb"
 );
-decl_test!(ppu_intr_1_2_timing_GS, "acceptance/ppu/intr_1_2_timing-GS.gb");
+decl_test!(
+    ppu_intr_1_2_timing_GS,
+    "acceptance/ppu/intr_1_2_timing-GS.gb"
+);
 decl_test!(ppu_lcdon_timing_GS, "acceptance/ppu/lcdon_timing-GS.gb");
 decl_test!(
     ppu_lcdon_write_timing_GS,
