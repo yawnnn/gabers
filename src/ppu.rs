@@ -128,34 +128,43 @@ struct LcdStatus {
 
 #[rustfmt::skip]
 impl LcdStatus {
-    const LYC_EQ_LC: u8     = 1 << 2;
+    const LYC_EQ_LY: u8     = 1 << 2;
     const INT_HBLANK: u8    = 1 << 3;
     const INT_VBLANK: u8    = 1 << 4;
     const INT_OAM_SCAN: u8  = 1 << 5;
-    const INT_LYC_EQ_LC: u8 = 1 << 6;
+    const INT_LYC_EQ_LY: u8 = 1 << 6;
     const READ_MASK: u8     = 1 << 7;
-    const WRITE_MASK: u8    = Self::INT_HBLANK | Self::INT_VBLANK | Self::INT_OAM_SCAN | Self::INT_LYC_EQ_LC;
-    const POST_DMG: u8      = Self::LYC_EQ_LC;   // 0x04 which additionally to mode 1 is read as 0x85
+    const WRITE_MASK: u8    = Self::INT_HBLANK | Self::INT_VBLANK | Self::INT_OAM_SCAN | Self::INT_LYC_EQ_LY;
+    const POST_DMG: u8      = Self::LYC_EQ_LY;   // 0x04 which additionally to mode 1 is read as 0x85
+}
 
+impl LcdStatus {
     fn post_dmg() -> Self {
-        LcdStatus { val: Self::POST_DMG, line_high: false }
+        LcdStatus {
+            val: Self::POST_DMG,
+            line_high: false,
+        }
     }
 
-    fn read8(&self, lcd_enable: bool, lyc_is_ly: bool, mode: Mode) -> u8 {
-        let mut val = Self::READ_MASK;
-        if lcd_enable {
-            let lyc_bit = if lyc_is_ly {
-                Self::LYC_EQ_LC
-            } else {
-                0
-            };
-            val |= self.val | lyc_bit | mode as u8
-        }
-        val
+    fn read8(&self, lcd_enable: bool, mode: Mode) -> u8 {
+        let val = if lcd_enable { self.val | mode as u8 } else { 0 };
+        val | Self::READ_MASK
     }
 
     fn write8(&mut self, val: u8) {
         self.val = val & LcdStatus::WRITE_MASK
+    }
+
+    fn get(&self, bits: u8) -> bool {
+        (self.val & bits) != 0
+    }
+
+    fn set(&mut self, bits: u8, val: bool) {
+        if val {
+            self.val |= bits;
+        } else {
+            self.val &= !bits;
+        }
     }
 }
 
@@ -223,6 +232,7 @@ impl Mode {
             Mode::OamScan => 80,
             Mode::Draw => 172,
         };
+        // dots are in TCycles, but i tick in MCycles
         tcycles / MASTER_SYSTEM_RATIO as MCycle
     }
 }
@@ -321,10 +331,6 @@ impl Ppu {
         !matches!(self.mode, Mode::Draw)
     }
 
-    fn lyc_is_ly(&self) -> bool {
-        self.current_y == self.y_cmp
-    }
-
     fn check_stat(&mut self, inter: &mut Interrupts) {
         let mut bits = match self.mode {
             Mode::HBlank => LcdStatus::INT_HBLANK,
@@ -332,8 +338,8 @@ impl Ppu {
             Mode::OamScan => LcdStatus::INT_OAM_SCAN,
             _ => 0,
         };
-        if self.lyc_is_ly() {
-            bits |= LcdStatus::INT_LYC_EQ_LC;
+        if self.stat.get(LcdStatus::LYC_EQ_LY) {
+            bits |= LcdStatus::INT_LYC_EQ_LY;
         }
         let line_high = self.stat.val & bits != 0;
         if !self.stat.line_high && line_high {
@@ -474,6 +480,8 @@ impl Ppu {
 
     fn inc_current_y(&mut self, inter: &mut Interrupts) {
         self.current_y += 1;
+        let lyc_eq_ly = self.y_cmp == self.current_y;
+        self.stat.set(LcdStatus::LYC_EQ_LY, lyc_eq_ly);
         self.check_stat(inter);
     }
 
@@ -516,8 +524,7 @@ impl Ppu {
                 if self.current_y >= (SCREEN_H + 10) as u8 {
                     self.current_y = 0;
                     self.change_mode(inter, Mode::OamScan);
-                }
-                else {
+                } else {
                     self.remaining = self.mode.length();
                     self.inc_current_y(inter);
                 }
@@ -533,11 +540,9 @@ impl Ppu {
             }
             oam_range!() if self.oam_access() => *self.oam.get_1to2(addr - OBJ_START),
             0xFF40 => *self.lcdc,
-            0xFF41 => self.stat.read8(
-                self.lcdc.get(LcdControl::LCD_ENABLE),
-                self.lyc_is_ly(),
-                self.mode,
-            ),
+            0xFF41 => self
+                .stat
+                .read8(self.lcdc.get(LcdControl::LCD_ENABLE), self.mode),
             0xFF42 => self.scroll_y,
             0xFF43 => self.scroll_x,
             0xFF44 => self.current_y,
