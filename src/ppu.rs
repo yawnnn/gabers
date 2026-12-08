@@ -212,14 +212,18 @@ enum Mode {
 }
 
 impl Mode {
-    const OAM_SCAN_END: u32 = 80;
-    const DRAW_END: u32 = Self::OAM_SCAN_END + 172;
-    const HBLANK_END: u32 = Self::DRAW_END + 204;
-    const SCANLINE_END: u32 = 456;
-    const VBLANK_LEN: usize = 10;
-
     fn post_dmg() -> Self {
         Mode::VBlank
+    }
+
+    fn length(self) -> MCycle {
+        let tcycles = match self {
+            Mode::HBlank => 204,
+            Mode::VBlank => 456,
+            Mode::OamScan => 80,
+            Mode::Draw => 172,
+        };
+        tcycles / MASTER_SYSTEM_RATIO as MCycle
     }
 }
 
@@ -234,7 +238,7 @@ pub struct Ppu {
     tilemaps: Box<[Tilemap; 2]>,
     oam: Box<Oam>,
     mode: Mode,
-    dots_count: u32,                   // total dots elapsed this frame
+    remaining: MCycle,
     bg_is_used: Box<[bool; SCREEN_W]>, // if the bg/window pixel is currently used
     lcdc: LcdControl,                  // LCDC
     stat: LcdStatus,                   // STAT
@@ -273,13 +277,14 @@ impl Display for Ppu {
 
 impl Ppu {
     pub fn default() -> Self {
+        let mode = Mode::default();
         Ppu {
             buf: boxed_2d(),
             tiles: boxed_3d(),
             tilemaps: boxed_3d(),
             oam: boxed_2d(),
-            mode: Mode::default(),
-            dots_count: 0,
+            mode,
+            remaining: mode.length(),
             bg_is_used: boxed_1d(),
             lcdc: LcdControl::default(),
             stat: LcdStatus::default(),
@@ -296,8 +301,10 @@ impl Ppu {
     }
 
     pub fn post_dmg() -> Self {
+        let mode = Mode::post_dmg();
         Ppu {
-            mode: Mode::post_dmg(),
+            mode,
+            remaining: mode.length(),
             lcdc: LcdControl::post_dmg(),
             stat: LcdStatus::post_dmg(),
             bg_palette: Palette::post_dmg_bg(),
@@ -472,6 +479,7 @@ impl Ppu {
 
     fn change_mode(&mut self, inter: &mut Interrupts, new_mode: Mode) {
         self.mode = new_mode;
+        self.remaining = self.mode.length();
         self.check_stat(inter);
     }
 
@@ -481,41 +489,37 @@ impl Ppu {
         }
 
         self.ticks += 1;
-        let scanline_dots = (self.dots_count % Mode::SCANLINE_END) + 1;
-        self.dots_count += 1;
+        self.remaining -= 1;
+        if self.remaining != 0 {
+            return;
+        }
 
         match self.mode {
             Mode::OamScan => {
-                if scanline_dots >= Mode::OAM_SCAN_END {
-                    self.change_mode(inter, Mode::Draw);
-                }
+                self.change_mode(inter, Mode::Draw);
             }
             Mode::Draw => {
-                if scanline_dots >= Mode::DRAW_END {
-                    self.render_line();
-                    self.change_mode(inter, Mode::HBlank);
-                }
+                self.render_line();
+                self.change_mode(inter, Mode::HBlank);
             }
             Mode::HBlank => {
-                if scanline_dots >= Mode::HBLANK_END {
-                    self.inc_current_y(inter);
-                    let new_mode = if self.current_y == SCREEN_H as u8 {
-                        inter.raise(InterruptFlags::VBLANK);
-                        Mode::VBlank
-                    } else {
-                        Mode::OamScan
-                    };
-                    self.change_mode(inter, new_mode);
-                }
+                self.inc_current_y(inter);
+                let new_mode = if self.current_y == SCREEN_H as u8 {
+                    inter.raise(InterruptFlags::VBLANK);
+                    Mode::VBlank
+                } else {
+                    Mode::OamScan
+                };
+                self.change_mode(inter, new_mode);
             }
             Mode::VBlank => {
-                if scanline_dots >= Mode::SCANLINE_END {
+                if self.current_y >= (SCREEN_H + 10) as u8 {
+                    self.current_y = 0;
+                    self.change_mode(inter, Mode::OamScan);
+                }
+                else {
+                    self.remaining = self.mode.length();
                     self.inc_current_y(inter);
-                    if self.current_y == (SCREEN_H + Mode::VBLANK_LEN) as u8 {
-                        self.current_y = 0;
-                        self.dots_count = 0;
-                        self.change_mode(inter, Mode::OamScan);
-                    }
                 }
             }
         }
@@ -557,7 +561,7 @@ impl Ppu {
             0xFF40 => {
                 *self.lcdc = val;
                 if !self.lcdc.get(LcdControl::LCD_ENABLE) {
-                    self.dots_count = 0;
+                    self.remaining = 0;
                     self.current_y = 0;
                     self.stat.write8(0);
                     self.mode = Mode::VBlank;
