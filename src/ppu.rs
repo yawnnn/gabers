@@ -122,24 +122,33 @@ struct LcdStatus {
 
 #[rustfmt::skip]
 impl LcdStatus {
-    const LYC_EQ_LC: u8     = 1 << 1;
-    const INT_HBLANK: u8    = 1 << 2;
-    const INT_VBLANK: u8    = 1 << 3;
-    const INT_OAM_SCAN: u8  = 1 << 4;
-    const INT_LYC_EQ_LC: u8 = 1 << 5;
-    const WRITABLE_MASK: u8 = Self::INT_HBLANK | Self::INT_VBLANK | Self::INT_OAM_SCAN | Self::INT_LYC_EQ_LC;
+    const LYC_EQ_LC: u8     = 1 << 2;
+    const INT_HBLANK: u8    = 1 << 3;
+    const INT_VBLANK: u8    = 1 << 4;
+    const INT_OAM_SCAN: u8  = 1 << 5;
+    const INT_LYC_EQ_LC: u8 = 1 << 6;
+    const READ_MASK: u8     = 1 << 7;
+    const WRITE_MASK: u8    = Self::INT_HBLANK | Self::INT_VBLANK | Self::INT_OAM_SCAN | Self::INT_LYC_EQ_LC;
 
     fn new() -> Self {
         LcdStatus { val: 0x85, line_high: false }
     }
 
-    fn read8(&self, lyc_eq_lc: bool, mode: Mode) -> u8 {
-        let lyc_bit = if lyc_eq_lc { Self::LYC_EQ_LC } else { 0 };
-        0x80 | self.val | lyc_bit | mode as u8
+    fn read8(&self, lcd_enable: bool, lyc_is_ly: bool, mode: Mode) -> u8 {
+        let mut val = Self::READ_MASK;
+        if lcd_enable {
+            let lyc_bit = if lyc_is_ly {
+                Self::LYC_EQ_LC
+            } else {
+                0
+            };
+            val |= self.val | lyc_bit | mode as u8
+        }
+        val
     }
 
     fn write8(&mut self, val: u8) {
-        self.val = val & LcdStatus::WRITABLE_MASK
+        self.val = val & LcdStatus::WRITE_MASK
     }
 }
 
@@ -494,7 +503,11 @@ impl Ppu {
             }
             oam_range!() if self.oam_access() => *self.oam.get_1to2(addr - OBJ_START),
             0xFF40 => *self.lcdc,
-            0xFF41 => self.stat.read8(self.lyc_is_ly(), self.mode),
+            0xFF41 => self.stat.read8(
+                self.lcdc.get(LcdControl::LCD_ENABLE),
+                self.lyc_is_ly(),
+                self.mode,
+            ),
             0xFF42 => self.scroll_y,
             0xFF43 => self.scroll_x,
             0xFF44 => self.current_y,
