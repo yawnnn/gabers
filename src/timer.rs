@@ -34,13 +34,10 @@ impl PartialEq for Timer {
 }
 
 impl Timer {
-    pub fn new() -> Self {
+    pub fn post_dmg() -> Self {
         Self {
             div: 0xAB,
-            tima: 0,
-            tma: 0,
-            tac: 0xF8,
-            line_low: false,
+            ..Default::default()
         }
     }
 

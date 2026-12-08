@@ -12,27 +12,6 @@ pub struct Interrupts {
     pub flags: InterruptFlags,
 }
 
-impl Interrupts {
-    pub fn new() -> Self {
-        Interrupts {
-            enable: 0,
-            flags: InterruptFlags(0xE1),
-        }
-    }
-
-    pub fn enabled(&self) -> u8 {
-        self.enable & self.flags.0 & InterruptFlags::BITMASK
-    }
-
-    pub fn raise(&mut self, flag: u8) {
-        self.flags.0 |= flag;
-    }
-
-    pub fn lower(&mut self, flag: u8) {
-        self.flags.0 &= !flag;
-    }
-}
-
 #[rustfmt::skip]
 impl InterruptFlags {
     pub const VBLANK:  u8 = 1 << 0;
@@ -63,5 +42,26 @@ impl Deref for InterruptFlags {
 impl DerefMut for InterruptFlags {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
+    }
+}
+
+impl Interrupts {
+    pub fn post_dmg() -> Self {
+        Interrupts {
+            flags: InterruptFlags(0xE1),
+            ..Default::default()
+        }
+    }
+
+    pub fn enabled(&self) -> u8 {
+        self.enable & *self.flags & InterruptFlags::BITMASK
+    }
+
+    pub fn raise(&mut self, flag: u8) {
+        *self.flags |= flag;
+    }
+
+    pub fn lower(&mut self, flag: u8) {
+        *self.flags &= !flag;
     }
 }

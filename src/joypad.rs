@@ -13,21 +13,20 @@ pub enum JoypadKey {
     Start  = 1 << 7,
 }
 
+#[derive(Default)]
 pub struct Joypad {
     state: u8,
     select: u8,
 }
 
-impl Default for Joypad {
-    fn default() -> Self {
+impl Joypad {
+    pub fn post_dmg() -> Self {
         Joypad {
             state: 0xFF,
-            select: 0,
+            ..Default::default()
         }
     }
-}
 
-impl Joypad {
     pub fn press(&mut self, inter: &mut Interrupts, key: JoypadKey) {
         self.state &= !(key as u8);
         inter.raise(InterruptFlags::JOYPAD);

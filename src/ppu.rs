@@ -55,8 +55,8 @@ impl GrayScale {
 struct Palette(u8);
 
 impl Palette {
-    fn new(val: u8) -> Self {
-        Palette(val)
+    fn post_dmg() -> Self {
+        Palette(0xFC)
     }
 
     fn grayscale(self, color_id: u8) -> GrayScale {
@@ -91,9 +91,10 @@ impl LcdControl {
     const WINDOW_ENABLE: u8    = 1 << 5; // LCDC.5
     const WINDOW_TILEMAP_2: u8 = 1 << 6; // LCDC.6
     const LCD_ENABLE: u8       = 1 << 7; // LCDC.7
+    const POST_DMG: u8         = Self::LCD_ENABLE | Self::TILE_BLOCK_2 | Self::BG_ENABLE;
 
-    fn new() -> Self {
-        LcdControl(0x91)
+    fn post_dmg() -> Self {
+        LcdControl(Self::POST_DMG)
     }
 
     fn get(&self, bit: u8) -> bool {
@@ -129,9 +130,10 @@ impl LcdStatus {
     const INT_LYC_EQ_LC: u8 = 1 << 6;
     const READ_MASK: u8     = 1 << 7;
     const WRITE_MASK: u8    = Self::INT_HBLANK | Self::INT_VBLANK | Self::INT_OAM_SCAN | Self::INT_LYC_EQ_LC;
+    const POST_DMG: u8      = Self::LYC_EQ_LC;   // 0x04 which additionally to mode 1 is read as 0x85
 
-    fn new() -> Self {
-        LcdStatus { val: 0x85, line_high: false }
+    fn post_dmg() -> Self {
+        LcdStatus { val: Self::POST_DMG, line_high: false }
     }
 
     fn read8(&self, lcd_enable: bool, lyc_is_ly: bool, mode: Mode) -> u8 {
@@ -210,6 +212,10 @@ impl Mode {
     const HBLANK_END: u32 = Self::DRAW_END + 204;
     const SCANLINE_END: u32 = 456;
     const VBLANK_LEN: usize = 10;
+
+    fn post_dmg() -> Self {
+        Mode::VBlank
+    }
 }
 
 type Pixel = [u8; 3];
@@ -259,7 +265,7 @@ impl Display for Ppu {
 }
 
 impl Ppu {
-    pub fn new() -> Self {
+    pub fn default() -> Self {
         Ppu {
             buf: boxed_2d(),
             tiles: boxed_3d(),
@@ -268,16 +274,26 @@ impl Ppu {
             mode: Mode::default(),
             dots_count: 0,
             bg_is_used: boxed_1d(),
-            lcdc: LcdControl::new(),
-            stat: LcdStatus::new(),
+            lcdc: LcdControl::default(),
+            stat: LcdStatus::default(),
             current_y: 0,
             y_cmp: 0,
             scroll_x: 0,
             scroll_y: 0,
             window_x: 0,
             window_y: 0,
-            bg_palette: Palette::new(0xFC),
+            bg_palette: Palette::default(),
             obj_palettes: Default::default(),
+        }
+    }
+
+    pub fn post_dmg() -> Self {
+        Ppu {
+            mode: Mode::post_dmg(),
+            lcdc: LcdControl::post_dmg(),
+            stat: LcdStatus::post_dmg(),
+            bg_palette: Palette::post_dmg(),
+            ..Self::default()
         }
     }
 

@@ -195,19 +195,40 @@ fn new_peripherals_and_cpu(
     serial_io: SerialIo,
 ) -> (Peripherals, Cpu) {
     let cartridge = Cartridge::new(cartridge_path.as_ref(), bootrom).unwrap();
+    let has_bootrom = bootrom.is_some();
+    let inter = if has_bootrom {
+        Interrupts::default()
+    } else {
+        Interrupts::post_dmg()
+    };
+    let joypad = if has_bootrom {
+        Joypad::default()
+    } else {
+        Joypad::post_dmg()
+    };
+    let timer = if has_bootrom {
+        Timer::default()
+    } else {
+        Timer::post_dmg()
+    };
+    let ppu = if has_bootrom {
+        Ppu::default()
+    } else {
+        Ppu::post_dmg()
+    };
 
     let pe = Peripherals {
         cartridge,
-        ppu: Ppu::new(),
-        inter: Interrupts::new(),
-        joypad: Joypad::default(),
-        timer: Timer::new(),
+        ppu,
+        inter,
+        joypad,
+        timer,
         serial: Serial::new(serial_io),
         wram: boxed_1d(),
         hram: boxed_1d(),
         dma_transfer: None,
     };
-    let cpu = Cpu::new(bootrom.is_some(), pe.cartridge.checksum);
+    let cpu = Cpu::new(has_bootrom, pe.cartridge.checksum);
 
     init_stack_tracing(cartridge_path.as_ref());
 
