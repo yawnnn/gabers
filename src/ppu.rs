@@ -246,13 +246,15 @@ pub struct Ppu {
     window_y: u8,                      // WY
     bg_palette: Palette,               // BGP
     obj_palettes: [Palette; 2],        // OBP0, OBP1
+    ticks: usize,
 }
 
 impl Display for Ppu {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "mode: {}, LCDC: {}, STAT: {}, LY: {}, LYC: {}, SCX: {}, SCY: {}, WX: {}, WY: {}, BGP: {}, OBP0: {}, OBP1: {}",
+            "ticks: {:06}, mode: {}, LCDC: {:02X}, STAT: {:02X}, LY: {:03}, LYC: {:03}, SCX: {:03}, SCY: {:03}, WX: {:03}, WY: {:03}, BGP: {:02X}, OBP0: {:02X}, OBP1: {:02X}",
+            self.ticks,
             self.mode as u8,
             *self.lcdc,
             self.stat.val,
@@ -289,6 +291,7 @@ impl Ppu {
             window_y: 0,
             bg_palette: Palette::default(),
             obj_palettes: Default::default(),
+            ticks: 0,
         }
     }
 
@@ -477,6 +480,7 @@ impl Ppu {
             return;
         }
 
+        self.ticks += 1;
         let scanline_dots = (self.dots_count % Mode::SCANLINE_END) + 1;
         self.dots_count += 1;
 

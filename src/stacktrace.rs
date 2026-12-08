@@ -7,10 +7,11 @@ use std::fs;
 use crate::registers::*;
 use crate::*;
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone)]
 pub struct StackState {
     regs: Registers,
     timer: Timer,
+    ppu: String,
     inter: Interrupts,
     ime: bool,
     fetch0: u8,
@@ -45,6 +46,7 @@ impl StackState {
             regs: cpu.regs,
             timer: pe.timer,
             inter: pe.inter,
+            ppu: pe.ppu.to_string(),
             ime: cpu.ime,
             fetch0: pe.read8_unchecked(cpu.regs.pc),
             fetch1: pe.read8_unchecked(cpu.regs.pc.wrapping_add(1)),
@@ -141,10 +143,11 @@ impl StackTrace {
         let pc = stack.regs.pc;
         let mut arr = vec![];
         let arr2 = [
-            format!("{{{}}}", stack.count),
-            stack.regs.str_pc(),
+            // format!("{{{}}}", stack.count),
+            // stack.regs.str_pc(),
             // stack.regs.str_sp(),
-            stack.timer.to_string(),
+            // stack.timer.to_string(),
+            stack.ppu.clone(),
             stack.str_instruction(),
             stack.regs.str_r16s(),
         ];
@@ -171,7 +174,7 @@ pub fn init_stack_tracing(cartridge_path: &Path) {
     });
 
     // set panic hook to print gameboy stack trace too
-    #[cfg(debug_assertions)]
+    // #[cfg(debug_assertions)]
     std::panic::set_hook(Box::new(|panic_info| {
         eprintln!("{panic_info}");
         STACK_TRACE.with_borrow(|st| {
