@@ -47,8 +47,10 @@ impl Cpu {
     // LD B, B
     // Z N H C
     // - - - -
-    pub fn load8_b_b(&mut self, _: &mut Peripherals) {
-        // TODO: breakpoint
+    pub fn load8_b_b(&mut self, pe: &mut Peripherals) {
+        if let Some(on_breakpoint) = pe.on_breakpoint.take() {
+            on_breakpoint();
+        }
     }
 
     // LD D, D

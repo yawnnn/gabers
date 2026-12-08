@@ -1,57 +1,6 @@
-use std::{cell::RefCell, env, io, path::PathBuf, rc::Rc};
+use std::{cell::Cell, env, path::PathBuf, rc::Rc};
 
-use gabers::Gameboy;
-
-#[derive(Default)]
-struct TestIo {
-    res: Vec<u8>,
-    curr_byte: u8,
-    bits_recvd: u8,
-}
-
-impl TestIo {
-    fn success(&self) -> Option<bool> {
-        match self.res.as_slice() {
-            [3, 5, 8, 13, 21, 34] => Some(true),
-            [42, 42, 42, 42, 42, 42] => Some(false),
-            _ => None,
-        }
-    }
-}
-
-impl io::Read for TestIo {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match buf.get_mut(0) {
-            Some(b) => {
-                *b = 0xFF; // value when cable is disconnected 
-                Ok(1)
-            }
-            _ => Err(io::Error::other("Empty buffer")),
-        }
-    }
-}
-
-impl io::Write for TestIo {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let Some(byte) = buf.first() else {
-            return Err(io::Error::other("Expected 1 bit"));
-        };
-
-        self.curr_byte = (self.curr_byte << 1) | (byte & 1);
-        self.bits_recvd += 1;
-        if self.bits_recvd == 8 {
-            self.res.push(self.curr_byte);
-            self.curr_byte = 0;
-            self.bits_recvd = 0;
-        }
-
-        Ok(1)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
+use gabers::{Gameboy, registers::Reg8};
 
 fn run_test(rom: &str) {
     const MAX_CYCLES: u64 = 100_000_000;
@@ -59,18 +8,29 @@ fn run_test(rom: &str) {
     let _ = env_logger::try_init();
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let rom_path = root.join("mooneye-test-suite").join("build").join(rom);
-    let serial_io = Rc::new(RefCell::new(TestIo::default()));
-    let mut gb = Gameboy::new_headless(&rom_path, None, serial_io.clone());
+    let mut gb = Gameboy::new_headless(&rom_path, None, None);
+
+    let is_done = Rc::new(Cell::new(false));
+    let is_done_rc = is_done.clone();
+    gb.pe.on_breakpoint = Some(Box::new(move || is_done_rc.set(true)));
 
     let mut cycles: u64 = 0;
-    while serial_io.borrow().success().is_none() {
+    while !is_done.get() {
         cycles += gb.step() as u64;
         if cycles > MAX_CYCLES {
-            panic!("Test timed out after {MAX_CYCLES} cycles");
+            panic!("Test timed out");
         }
     }
 
-    assert!(serial_io.borrow().success().unwrap());
+    // predetermined sequence to signal success
+    // this is also written over serial
+    let cpu = gb.cpu;
+    assert_eq!(cpu.get_reg8(Reg8::B), 3);
+    assert_eq!(cpu.get_reg8(Reg8::C), 5);
+    assert_eq!(cpu.get_reg8(Reg8::D), 8);
+    assert_eq!(cpu.get_reg8(Reg8::E), 13);
+    assert_eq!(cpu.get_reg8(Reg8::H), 21);
+    assert_eq!(cpu.get_reg8(Reg8::L), 34);
 }
 
 macro_rules! decl_test {

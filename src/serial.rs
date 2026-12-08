@@ -33,6 +33,8 @@ impl DerefMut for SerialControl {
 }
 
 const SERIAL_CLOCK: usize = 8192;
+// TODO: find out why mooneye-gb doesn't work with this, even though it's correct
+// NOTE: it works with 1/4 the ratio
 const SYSTEM_SERIAL_RATIO: usize = SYSTEM_CLOCK / SERIAL_CLOCK;
 
 pub trait Rw: io::Read + io::Write {

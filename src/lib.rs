@@ -9,11 +9,11 @@ mod interrupt;
 mod joypad;
 mod mmu;
 mod ppu;
-mod registers;
 mod stacktrace;
 mod timer;
+mod serial;
 
-pub mod serial;
+pub mod registers;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -163,6 +163,7 @@ pub struct Peripherals {
     pub serial: Serial,
     pub wram: Box<[u8; wram_range!().span()]>,
     pub hram: Box<[u8; hram_range!().span()]>,
+    pub on_breakpoint: Option<Box<dyn FnOnce()>>,
     dma_transfer: Option<DmaTransfer>,
 }
 
@@ -192,7 +193,7 @@ impl Peripherals {
 fn new_peripherals_and_cpu(
     cartridge_path: impl AsRef<Path>,
     bootrom: Option<&str>,
-    serial_io: SerialIo,
+    serial_io: Option<SerialIo>,
 ) -> (Peripherals, Cpu) {
     let cartridge = Cartridge::new(cartridge_path.as_ref(), bootrom).unwrap();
     let has_bootrom = bootrom.is_some();
@@ -223,10 +224,11 @@ fn new_peripherals_and_cpu(
         inter,
         joypad,
         timer,
-        serial: Serial::new(serial_io),
+        serial: Serial::new(serial_io.unwrap_or(Rc::new(RefCell::new(NoSerialCableIo)))),
         wram: boxed_1d(),
         hram: boxed_1d(),
         dma_transfer: None,
+        on_breakpoint: None,
     };
     let cpu = Cpu::new(has_bootrom, pe.cartridge.checksum);
 
@@ -236,8 +238,8 @@ fn new_peripherals_and_cpu(
 }
 
 pub struct Gameboy {
-    pe: Peripherals,
-    cpu: Cpu,
+    pub pe: Peripherals,
+    pub cpu: Cpu,
     screen: Option<Screen>,
 }
 
@@ -246,7 +248,7 @@ impl Gameboy {
         let (pe, cpu) = new_peripherals_and_cpu(
             cartridge_path,
             bootrom,
-            Rc::new(RefCell::new(NoSerialCableIo)),
+            Some(Rc::new(RefCell::new(NoSerialCableIo))),
         );
         let screen = Screen::new(&pe.cartridge.title);
         Gameboy {
@@ -259,7 +261,7 @@ impl Gameboy {
     pub fn new_headless(
         cartridge_path: impl AsRef<Path>,
         bootrom: Option<&str>,
-        serial_io: SerialIo,
+        serial_io: Option<SerialIo>,
     ) -> Self {
         let (pe, cpu) = new_peripherals_and_cpu(cartridge_path, bootrom, serial_io);
         Gameboy {
