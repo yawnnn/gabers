@@ -55,8 +55,13 @@ impl GrayScale {
 struct Palette(u8);
 
 impl Palette {
-    fn post_dmg() -> Self {
+    fn post_dmg_bg() -> Self {
         Palette(0xFC)
+    }
+
+    // on pan-docs they're unspecified, but mooneye uses this
+    fn post_dmg_obj() -> Self {
+        Palette(0xFF)
     }
 
     fn grayscale(self, color_id: u8) -> GrayScale {
@@ -292,7 +297,8 @@ impl Ppu {
             mode: Mode::post_dmg(),
             lcdc: LcdControl::post_dmg(),
             stat: LcdStatus::post_dmg(),
-            bg_palette: Palette::post_dmg(),
+            bg_palette: Palette::post_dmg_bg(),
+            obj_palettes: [Palette::post_dmg_obj(), Palette::post_dmg_obj()],
             ..Self::default()
         }
     }
