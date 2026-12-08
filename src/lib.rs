@@ -42,7 +42,7 @@ pub const SYSTEM_CLOCK: usize = 4_194_304; // TCycles per second
 const TARGET_FPS: usize = 60;
 const TCYCLES_PER_FRAME: TCycle = (SYSTEM_CLOCK as f64 / TARGET_FPS as f64).round() as TCycle;
 
-pub type MCycle = u8;
+pub type MCycle = u16;
 pub type TCycle = u32;
 
 pub trait ToTCycle {
