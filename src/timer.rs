@@ -1,12 +1,14 @@
-use std::fmt::Display;
-use std::ops::{Deref, DerefMut};
+use std::{
+    fmt::Display,
+    ops::{Deref, DerefMut},
+};
 
 use crate::*;
 
 const DIV_CLOCK: usize = 16_384;
 const SYSTEM_DIV_RATIO: usize = SYSTEM_CLOCK / DIV_CLOCK;
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 struct TimerControl(u8);
 
 #[rustfmt::skip]
@@ -35,12 +37,12 @@ impl DerefMut for TimerControl {
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Timer {
-    div: u16,          // DIV: Divide register
-    tima: u8,          // TIMA: Timer counter
-    tma: u8,           // TMA: Timer modulo
-    tac: TimerControl, // TAC: Timer control
-    line_high: bool,   // falling-edge detector state
-    pending: bool,     // pending overflow
+    div: u16,           // DIV: Divide register
+    tima: u8,           // TIMA: Timer counter
+    tma: u8,            // TMA: Timer modulo
+    tac: TimerControl,  // TAC: Timer control
+    pending: bool,      // pending overflow
+    prev_pending: bool, // `pending` from previous tick. necessary to handle the fact that ticks and writes are emulated separately
 }
 
 impl Display for Timer {
@@ -68,8 +70,47 @@ impl Timer {
 
     pub fn post_dmg() -> Self {
         Self {
-            div: 0xAB,
+            div: 0xAB * SYSTEM_DIV_RATIO as u16,
             ..Default::default()
+        }
+    }
+
+    fn enabled(&self) -> bool {
+        *self.tac & TimerControl::ENABLE != 0
+    }
+
+    fn modulo(&self) -> MCycle {
+        match *self.tac & TimerControl::HZMASK {
+            TimerControl::HZ256 => 256,
+            TimerControl::HZ4 => 4,
+            TimerControl::HZ16 => 16,
+            TimerControl::HZ64 => 64,
+            _ => unreachable!(),
+        }
+    }
+
+    fn check(&self) -> bool {
+        // the GB doesn't actually check the modulo but checks the zeroing of the bit before the modulo
+        // this accounts for "bugs" like zeroing DIV when line was high, causing spurious increments
+        (self.div & (self.modulo() >> 1)) != 0
+    }
+
+    fn increment(&mut self) {
+        let (tima, pending) = self.tima.overflowing_add(1);
+        self.tima = tima;
+        self.pending = pending;
+    }
+
+    pub fn tick(&mut self, inter: &mut Interrupts) {
+        self.prev_pending = self.pending;
+        let prev_check = self.check();
+        self.div = self.div.wrapping_add(1);
+        if self.pending {
+            self.tima = self.tma;
+            self.pending = false;
+            inter.raise(InterruptFlags::TIMER);
+        } else if self.enabled() && prev_check && !self.check() {
+            self.increment();
         }
     }
 
@@ -86,67 +127,36 @@ impl Timer {
     pub fn write8(&mut self, addr: u16, val: u8) {
         match addr {
             Timer::DIV_ADDR => {
+                if self.enabled() && self.check() {
+                    self.increment();
+                }
                 self.div = 0;
-                self.check_inter();
             }
-            Timer::TIMA_ADDR => self.tima = val,
-            Timer::TMA_ADDR => self.tma = val,
-            Timer::TAC_ADDR => {
-                *self.tac = val;
-                self.check_inter();
-            }
-            _ => unreachable!(),
-        }
-    }
-
-    fn enabled(&self) -> bool {
-        *self.tac & TimerControl::ENABLE != 0
-    }
-
-    fn modulo(&self) -> TCycle {
-        let mcycles: MCycle = match *self.tac & TimerControl::HZMASK {
-            TimerControl::HZ256 => 256,
-            TimerControl::HZ4 => 4,
-            TimerControl::HZ16 => 16,
-            TimerControl::HZ64 => 64,
-            _ => unreachable!(),
-        };
-        mcycles.to_tcycle()
-    }
-
-    fn check(&self) -> bool {
-        // the GB doesn't actually check the modulo but checks the zeroing of the bit before the modulo
-        // this accounts for "bugs" like zeroing DIV when line was high, causing spurious increments
-        let bit = (self.modulo() >> 1) as u16;
-        (self.div & bit) != 0
-    }
-
-    fn flush(&mut self, inter: &mut Interrupts) {
-        if self.pending {
-            self.tima = self.tma;
-            inter.raise(InterruptFlags::TIMER);
-            self.pending = false;
-        }
-    }
-
-    fn check_inter(&mut self) {
-        // line going low due to `!enabled()` is DMG-only
-        let line_high = self.enabled() && self.check();
-        if self.line_high && !line_high {
-            match self.tima.checked_add(1) {
-                Some(val) => self.tima = val,
-                None => {
-                    self.tima = 0;
-                    self.pending = true;
+            Timer::TIMA_ADDR => {
+                if !self.prev_pending {
+                    self.pending = false; // writing on "pending" cycle, nullifies the increment
+                    self.tima = val;
                 }
             }
+            Timer::TMA_ADDR => {
+                self.tma = val;
+                if self.prev_pending {
+                    self.tima = val;
+                }
+            }
+            Timer::TAC_ADDR => {
+                let prev = self.check();
+                *self.tac = val;
+                // spurious increment:
+                // based on the schematics on pandocs the check should be
+                // `prev && self.enabled() && !self.check()`
+                // yet the mooneye test suite is supposedly tested on real hardware and only the current version
+                // see: https://gbdev.io/pandocs/Timer_Obscure_Behaviour.html
+                if prev && !(self.enabled() && self.check()) {
+                    self.increment();
+                }
+            }
+            _ => unreachable!(),
         }
-        self.line_high = line_high;
-    }
-
-    pub fn tick(&mut self, inter: &mut Interrupts) {
-        self.div = self.div.wrapping_add(1);
-        self.flush(inter);
-        self.check_inter();
     }
 }
