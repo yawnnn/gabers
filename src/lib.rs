@@ -38,9 +38,11 @@ const SCREEN_SCALE: usize = 4;
 const SCREEN_SCALE_1D: usize = SCREEN_SCALE.isqrt();
 const SCALED_SCREEN_W: usize = SCREEN_W * SCREEN_SCALE_1D;
 const SCALED_SCREEN_H: usize = SCREEN_H * SCREEN_SCALE_1D;
-pub const SYSTEM_CLOCK: usize = 4_194_304; // TCycles per second
+pub const MASTER_CLOCK: usize = 4_194_304; // TCycles per second
+pub const MASTER_SYSTEM_RATIO: usize = 4;
+pub const SYSTEM_CLOCK: usize = MASTER_CLOCK / MASTER_SYSTEM_RATIO; // MCycles per second
 const TARGET_FPS: usize = 60;
-const TCYCLES_PER_FRAME: TCycle = (SYSTEM_CLOCK as f64 / TARGET_FPS as f64).round() as TCycle;
+const TCYCLES_PER_FRAME: TCycle = (MASTER_CLOCK as f64 / TARGET_FPS as f64).round() as TCycle;
 
 pub type MCycle = u16;
 pub type TCycle = u32;
@@ -51,7 +53,7 @@ pub trait ToTCycle {
 
 impl ToTCycle for MCycle {
     fn to_tcycle(self) -> TCycle {
-        self as TCycle * 4
+        self as TCycle * MASTER_SYSTEM_RATIO as TCycle
     }
 }
 

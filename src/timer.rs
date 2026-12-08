@@ -4,7 +4,7 @@ use std::ops::{Deref, DerefMut};
 use crate::*;
 
 const DIV_CLOCK: usize = 16_384;
-const SYSTEM_DIV_RATIO: usize = SYSTEM_CLOCK / DIV_CLOCK;
+const MASTER_DIV_RATIO: usize = MASTER_CLOCK / DIV_CLOCK;
 
 #[derive(Debug, Default, Clone, Copy)]
 struct TimerControl(u8);
@@ -75,7 +75,7 @@ impl Timer {
 
     pub fn read8(&self, addr: u16) -> u8 {
         match addr {
-            Timer::DIV_ADDR => (self.div / SYSTEM_DIV_RATIO as u16) as u8,
+            Timer::DIV_ADDR => (self.div / MASTER_DIV_RATIO as u16) as u8,
             Timer::TIMA_ADDR => self.tima,
             Timer::TMA_ADDR => self.tma,
             Timer::TAC_ADDR => TimerControl::UNUSED | *self.tac,
@@ -83,7 +83,7 @@ impl Timer {
         }
     }
 
-    pub fn write8(&mut self, _inter: &mut Interrupts, addr: u16, val: u8) {
+    pub fn write8(&mut self, addr: u16, val: u8) {
         match addr {
             Timer::DIV_ADDR => {
                 self.div = 0;

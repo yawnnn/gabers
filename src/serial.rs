@@ -5,10 +5,7 @@ use std::{
     rc::Rc,
 };
 
-use crate::{
-    SYSTEM_CLOCK, TCycle,
-    interrupt::{InterruptFlags, Interrupts},
-};
+use crate::*;
 
 struct SerialControl(u8);
 
@@ -35,7 +32,7 @@ impl DerefMut for SerialControl {
 const SERIAL_CLOCK: usize = 8192;
 // TODO: find out why mooneye-gb doesn't work with this, even though it's correct
 // NOTE: it works with 1/4 the ratio
-const SYSTEM_SERIAL_RATIO: usize = SYSTEM_CLOCK / SERIAL_CLOCK;
+const MASTER_SERIAL_RATIO: usize = MASTER_CLOCK / SERIAL_CLOCK;
 
 pub trait Rw: io::Read + io::Write {
     fn send(&mut self, bit: u8) {
@@ -106,7 +103,7 @@ impl Serial {
     }
 
     fn bits_sent(&self) -> TCycle {
-        self.progress / SYSTEM_SERIAL_RATIO as TCycle
+        self.progress / MASTER_SERIAL_RATIO as TCycle
     }
 
     pub fn tick(&mut self, inter: &mut Interrupts, cycles: TCycle) {
