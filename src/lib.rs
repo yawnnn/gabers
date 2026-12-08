@@ -154,6 +154,30 @@ impl Screen {
     }
 }
 
+pub struct Wram(Box<[u8; Self::SIZE]>);
+
+impl Wram {
+    const SIZE: usize = wram_range!().span();
+
+    fn addr_to_idx(addr: u16) -> usize {
+        addr as usize & (Self::SIZE - 1)
+    }
+
+    pub fn read8(&self, addr: u16) -> u8 {
+        self.0[Self::addr_to_idx(addr)]
+    }
+
+    pub fn write8(&mut self, addr: u16, val: u8) {
+        self.0[Self::addr_to_idx(addr)] = val;
+    }
+}
+
+impl Default for Wram {
+    fn default() -> Self {
+        Wram(boxed_1d())
+    }
+}
+
 pub struct Peripherals {
     pub cartridge: Cartridge,
     pub ppu: Ppu,
@@ -161,7 +185,7 @@ pub struct Peripherals {
     pub joypad: Joypad,
     pub timer: Timer,
     pub serial: Serial,
-    pub wram: Box<[u8; wram_range!().span()]>,
+    pub wram: Wram,
     pub hram: Box<[u8; hram_range!().span()]>,
     pub on_breakpoint: Option<Box<dyn FnOnce()>>,
     dma_transfer: Option<DmaTransfer>,
@@ -225,7 +249,7 @@ fn new_peripherals_and_cpu(
         joypad,
         timer,
         serial: Serial::new(serial_io.unwrap_or(Rc::new(RefCell::new(NoSerialCableIo)))),
-        wram: boxed_1d(),
+        wram: Wram::default(),
         hram: boxed_1d(),
         dma_transfer: None,
         on_breakpoint: None,
