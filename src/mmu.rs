@@ -138,7 +138,7 @@ impl Peripherals {
             if_addr!() => *self.inter.flags,
             audio_range!() => 0xFF, // TODO
             lcd_range!() => self.ppu.read8(addr),
-            dma_addr!() => self.dma_transfer.map(|dma| dma.start).unwrap_or(0xFF),
+            dma_addr!() => self.dma_transfer.get_start().unwrap_or(0xFF),
             palette_range!() => self.ppu.read8(addr),
             window_range!() => self.ppu.read8(addr),
             unmap_bootrom_addr!() => 0xFF,
@@ -149,7 +149,7 @@ impl Peripherals {
     }
 
     pub fn read8(&self, addr: u16) -> u8 {
-        if self.in_dma_transfer() && !hram_range!().contains(&addr) {
+        if self.dma_transfer.in_progress && !hram_range!().contains(&addr) {
             return 0xFF;
         }
         self.read8_unchecked(addr)
@@ -170,7 +170,7 @@ impl Peripherals {
             if_addr!() => *self.inter.flags = val,
             audio_range!() => (), // TODO
             lcd_range!() => self.ppu.write8(addr, val),
-            dma_addr!() => self.start_dma_transfer(val),
+            dma_addr!() => self.dma_transfer.start(val),
             palette_range!() => self.ppu.write8(addr, val),
             window_range!() => self.ppu.write8(addr, val),
             unmap_bootrom_addr!() => self.cartridge.unmap_bootrom(),
@@ -181,7 +181,7 @@ impl Peripherals {
     }
 
     pub fn write8(&mut self, addr: u16, val: u8) {
-        if self.in_dma_transfer() && !hram_range!().contains(&addr) {
+        if self.dma_transfer.in_progress && !hram_range!().contains(&addr) {
             return;
         }
         self.write8_unchecked(addr, val);

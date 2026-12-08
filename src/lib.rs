@@ -9,9 +9,9 @@ mod interrupt;
 mod joypad;
 mod mmu;
 mod ppu;
+mod serial;
 mod stacktrace;
 mod timer;
-mod serial;
 
 pub mod registers;
 
@@ -57,26 +57,38 @@ impl ToTCycle for MCycle {
 
 #[derive(Default, Clone, Copy)]
 struct DmaTransfer {
+    in_progress: bool,
     start: u8,
     progress: u16,
 }
 
 impl DmaTransfer {
-    fn new(start: u8) -> Self {
-        DmaTransfer { start, progress: 0 }
+    fn start(&mut self, start: u8) {
+        self.in_progress = true;
+        self.start = start;
+        self.progress = 0;
     }
-}
 
-impl Iterator for DmaTransfer {
-    type Item = Self;
+    fn stop(&mut self) {
+        *self = Self::default();
+    }
 
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.progress as usize >= std::mem::size_of::<Oam>() {
-            return None;
+    pub fn get_start(&self) -> Option<u8> {
+        self.in_progress.then_some(self.start)
+    }
+
+    fn tick(&mut self, pe: &mut Peripherals, cycles: MCycle) {
+        let src_start = (self.start as u16) << 8;
+        let oam_start = oam_range!().start();
+        let mut it = 0..cycles;
+        while it.next().is_some() && self.in_progress {
+            let val = pe.read8_unchecked(src_start + self.progress);
+            pe.write8_unchecked(oam_start + self.progress, val);
+            self.progress += 1;
+            if self.progress >= oam_range!().span() as u16 {
+                self.stop();
+            }
         }
-        let val = *self;
-        self.progress += 1;
-        Some(val)
     }
 }
 
@@ -188,30 +200,7 @@ pub struct Peripherals {
     pub wram: Wram,
     pub hram: Box<[u8; hram_range!().span()]>,
     pub on_breakpoint: Option<Box<dyn FnOnce()>>,
-    dma_transfer: Option<DmaTransfer>,
-}
-
-impl Peripherals {
-    pub fn in_dma_transfer(&self) -> bool {
-        self.dma_transfer.is_some()
-    }
-
-    pub fn start_dma_transfer(&mut self, start: u8) {
-        self.dma_transfer = Some(DmaTransfer::new(start));
-    }
-
-    fn tick_dma_transfer(&mut self, cycles: MCycle) {
-        if let Some(dma_transfer) = self.dma_transfer {
-            let src_start = (dma_transfer.start as u16) << 8;
-            let oam_start = oam_range!().start();
-            let mut it = dma_transfer.take(cycles as usize);
-            for dma in &mut it {
-                let val = self.read8_unchecked(src_start + dma.progress);
-                self.write8_unchecked(oam_start + dma.progress, val);
-            }
-            self.dma_transfer = it.next();
-        }
-    }
+    dma_transfer: DmaTransfer,
 }
 
 fn new_peripherals_and_cpu(
@@ -251,7 +240,7 @@ fn new_peripherals_and_cpu(
         serial: Serial::new(serial_io.unwrap_or(Rc::new(RefCell::new(NoSerialCableIo)))),
         wram: Wram::default(),
         hram: boxed_1d(),
-        dma_transfer: None,
+        dma_transfer: DmaTransfer::default(),
         on_breakpoint: None,
     };
     let cpu = Cpu::new(has_bootrom, pe.cartridge.checksum);
@@ -301,7 +290,7 @@ impl Gameboy {
         let tcycles = mcycles.to_tcycle();
         pe.timer.tick(&mut pe.inter, tcycles);
         pe.serial.tick(&mut pe.inter, tcycles);
-        pe.tick_dma_transfer(mcycles);
+        pe.dma_transfer_tick(mcycles);
         pe.ppu.render(&mut pe.inter, tcycles);
 
         tcycles
@@ -318,5 +307,13 @@ impl Gameboy {
             }
             screen.draw(&self.pe.ppu);
         }
+    }
+}
+
+impl Peripherals {
+    fn dma_transfer_tick(&mut self, cycles: MCycle) {
+        let mut dma_transfer = self.dma_transfer;
+        dma_transfer.tick(self, cycles);
+        self.dma_transfer = dma_transfer;
     }
 }
