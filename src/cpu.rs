@@ -34,7 +34,7 @@ pub struct Cpu {
     pub ime: bool,
     pub low_power_mode: bool,
     pub halt_bug: bool,
-    pub pending_enable_ime: bool,
+    pub pending_ei: u8,
 }
 
 impl Cpu {
@@ -44,7 +44,7 @@ impl Cpu {
             ime: false,
             low_power_mode: false,
             halt_bug: false,
-            pending_enable_ime: false,
+            pending_ei: 0,
         }
     }
 
@@ -140,9 +140,11 @@ impl Cpu {
 
         self.decode_exec(pe, opcode);
 
-        if self.pending_enable_ime {
-            self.pending_enable_ime = false;
-            self.ime = true;
+        if self.pending_ei > 0 {
+            self.pending_ei -= 1;
+            if self.pending_ei == 0 {
+                self.ime = true;
+            }
         }
 
         if self.halt_bug {

@@ -780,14 +780,16 @@ impl Cpu {
     // - - - -
     pub fn di(&mut self, _: &mut Peripherals) {
         self.ime = false;
-        self.pending_enable_ime = false;
+        self.pending_ei = 0;
     }
 
     // EI
     // Z N H C
     // - - - -
     pub fn ei(&mut self, _: &mut Peripherals) {
-        self.pending_enable_ime = true;
+        if self.pending_ei == 0 {
+            self.pending_ei = 2;
+        }
     }
 
     // HALT
