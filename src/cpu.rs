@@ -111,8 +111,9 @@ impl Cpu {
         self.ime = false;
         pe.tick(); // NOP
         pe.tick(); // NOP
-        let addr = pe.inter.consume();
-        self.call(pe, addr);
+        // manual `call()` instruction, bc the value of IE could change while popping
+        self.stack_push(pe, self.regs.pc);
+        self.regs.pc = pe.inter.consume();
 
         true
     }

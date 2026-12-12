@@ -267,8 +267,9 @@ impl Display for Ppu {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "ticks: {:06}, mode: {}, LCDC: {:02X}, STAT: {:02X}, LY: {:03}, LYC: {:03}, SCX: {:03}, SCY: {:03}, WX: {:03}, WY: {:03}, BGP: {:02X}, OBP0: {:02X}, OBP1: {:02X}",
-            self.ticks,
+            //rem: {:03}, 
+            "mode: {}, LCDC: {:02X}, STAT: {:02X}, LY: {:03}, LYC: {:03}, SCX: {:03}, SCY: {:03}, WX: {:03}, WY: {:03}, BGP: {:02X}, OBP0: {:02X}, OBP1: {:02X}",
+            //self.remaining,
             self.mode as u8,
             *self.lcdc,
             self.stat.val,
@@ -479,7 +480,7 @@ impl Ppu {
     }
 
     fn inc_current_y(&mut self, inter: &mut Interrupts) {
-        self.current_y += 1;
+        self.current_y = (self.current_y + 1) % (SCREEN_H + 10) as u8;
         let lyc_eq_ly = self.y_cmp == self.current_y;
         self.stat.set(LcdStatus::LYC_EQ_LY, lyc_eq_ly);
         self.check_stat(inter);
@@ -521,12 +522,11 @@ impl Ppu {
                 self.change_mode(inter, new_mode);
             }
             Mode::VBlank => {
-                if self.current_y >= (SCREEN_H + 10) as u8 {
-                    self.current_y = 0;
+                self.inc_current_y(inter);
+                if self.current_y == 0 {
                     self.change_mode(inter, Mode::OamScan);
                 } else {
                     self.remaining = self.mode.length();
-                    self.inc_current_y(inter);
                 }
             }
         }
