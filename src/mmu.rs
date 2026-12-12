@@ -135,7 +135,7 @@ impl Peripherals {
             joypad_addr!() => self.joypad.read8(),
             serial_range!() => self.serial.read8(addr),
             timer_range!() => self.timer.read8(addr),
-            if_addr!() => *self.inter.flags,
+            if_addr!() => self.inter.flags.read8(),
             audio_range!() => 0xFF, // TODO
             lcd_range!() => self.ppu.read8(addr),
             dma_addr!() => self.dma_transfer.get_start().unwrap_or(0xFF),
@@ -168,7 +168,7 @@ impl Peripherals {
             joypad_addr!() => self.joypad.write8(val),
             serial_range!() => self.serial.write8(addr, val),
             timer_range!() => self.timer.write8(addr, val),
-            if_addr!() => *self.inter.flags = val,
+            if_addr!() => self.inter.flags.write8(val),
             audio_range!() => (), // TODO
             lcd_range!() => self.ppu.write8(addr, val),
             dma_addr!() => self.dma_transfer.start(val),

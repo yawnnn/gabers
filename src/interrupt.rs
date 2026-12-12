@@ -14,12 +14,23 @@ pub struct Interrupts {
 
 #[rustfmt::skip]
 impl InterruptFlags {
-    pub const VBLANK:  u8 = 1 << 0;
-    pub const LCD:     u8 = 1 << 1;
-    pub const TIMER:   u8 = 1 << 2;
-    pub const SERIAL:  u8 = 1 << 3;
-    pub const JOYPAD:  u8 = 1 << 4;
-    pub const BITMASK: u8 = Self::VBLANK | Self::LCD | Self::TIMER | Self::SERIAL | Self::JOYPAD;
+    pub const VBLANK:      u8 = 1 << 0;
+    pub const LCD:         u8 = 1 << 1;
+    pub const TIMER:       u8 = 1 << 2;
+    pub const SERIAL:      u8 = 1 << 3;
+    pub const JOYPAD:      u8 = 1 << 4;
+    pub const BITMASK:     u8 = Self::VBLANK | Self::LCD | Self::TIMER | Self::SERIAL | Self::JOYPAD;
+    pub const UNUSED_MASK: u8 = 1 << 5 | 1 << 6 | 1 << 7;
+}
+
+impl InterruptFlags {
+    pub fn read8(&self) -> u8 {
+        **self | Self::UNUSED_MASK
+    }
+
+    pub fn write8(&mut self, val: u8) {
+        **self = val;
+    }
 }
 
 impl Display for Interrupts {
@@ -48,7 +59,7 @@ impl DerefMut for InterruptFlags {
 impl Interrupts {
     pub fn post_dmg() -> Self {
         Interrupts {
-            flags: InterruptFlags(0xE1),
+            flags: InterruptFlags(0x01),
             ..Default::default()
         }
     }
